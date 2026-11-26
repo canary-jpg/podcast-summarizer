@@ -6,7 +6,7 @@ and reuse across routes, tests, and client SDKs.
 
 from enum import Enum 
 from typing import Optional 
-from pydantic import BaseModel, Field, httpUrl
+from pydantic import BaseModel, Field, HttpUrl
 
 #--Enums-------------------------------------------------------------
 
@@ -38,7 +38,7 @@ class SummarizedRequest(BaseModel):
     #source: exactly one of these should be set
     query: Optional[str] = Field(None, description="Keyword search via Listen Notes")
     podcast_id: Optional[str] = Field(None, description="Listen Notes podcast ID")
-    rss_url: Optional[httpUrl] = Field(None, description="Direct RSS feed URL")
+    rss_url: Optional[HttpUrl] = Field(None, description="Direct RSS feed URL")
 
     #ingestion options
     max_episodes: int = Field(1, ge=1, le=10, description="Episodes to fetch and summarize")
@@ -87,7 +87,7 @@ class EpisodeSummaryOut(BaseModel):
     title:           str 
     podcast_name:    str 
     pub_date:        str 
-    final_sumary:    str
+    final_summary:    str
     chunk_summaries: list[ChunkSummaryOut]
     model:           str 
     provider:        str 

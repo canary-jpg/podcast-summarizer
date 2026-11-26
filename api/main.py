@@ -40,6 +40,7 @@ load_dotenv()
 #add project root to path so we can import sibling packages
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+from summarization.summarization import DEFAULT_MODELS
 from api.middleware import LoggingMiddleware, RateLimitMiddleware
 from api.schemas import (
     SummarizedRequest,
@@ -111,7 +112,7 @@ app = FastAPI(
 app.add_middleware(LoggingMiddleware)
 app.add_middleware(
     RateLimitMiddleware,
-    max_request=int(os.getenv("RATE_LIMIT_REQUESTS", "10")),
+    max_requests=int(os.getenv("RATE_LIMIT_REQUESTS", "10")),
     window_seconds=int(os.getenv("RATE_LIMIT_WINDOW", "60")),
 )
 app.add_middleware(
@@ -125,7 +126,7 @@ app.add_middleware(
 
 def get_summarizer_client(provider: str, model: Optional[str]):
     """Import and instantiate the correct LLM client """
-    from summarization.summarizer import build_client
+    from summarization.summarization import build_client, DEFAULT_MODELS
     resolved_model = model or DEFAULT_MODELS.get(provider, DEFAULT_MODELS["anthropic"])
     return build_client(provider, resolved_model)
 
@@ -143,7 +144,7 @@ def run_full_pipeline(req: SummarizedRequest) -> list[dict]:
         run_pipeline as ingest_pipeline,
     )
     from ingestion.preprocess import process_file as preprocess_file
-    from summarization.summarizer import (
+    from summarization.summarization import (
         load_prompt,
         summarize_episode,
         Tracker,

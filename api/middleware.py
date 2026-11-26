@@ -40,14 +40,14 @@ class LoggingMiddleware(BaseHTTPMiddleware):
             request.url.path,
         )
 
-        response = await calle_next(request)
+        response = await call_next(request)
 
         latency_ms = (time.monotonic() - start) * 1000
         response.headers["X-Request-ID"] = request_id 
         response.headers["X-Latency-MS"] = str(round(latency_ms))
 
         log_fn = logger.warning if latency_ms > self.SLOW_THRESHOLD_MS else logger.info 
-        log_fn = (
+        log_fn(
             "[%s] <- %d %.0fms %s %s",
             request_id,
             response.status_code,
@@ -85,7 +85,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return forwarded.split(",")[0].strip()
         return request.client.host if request.client else "unknown"
 
-    async def dispath(self, request: Request, call_next: Callable) -> Response:
+    async def dispatch(self, request: Request, call_next: Callable) -> Response:
         if request.url.path in self.EXCLUDED_PATHS:
             return await call_next(request)
 
