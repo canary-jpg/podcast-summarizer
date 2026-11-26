@@ -1,0 +1,22 @@
+#Nightly eval gate uses these: if the scores fall below, deploy is blocked
+
+thresholds:
+  rouge_1: 0.15 #ROUGE-1 F1: lower bar; real transcripts vary widely
+  rouge_2: 0.03 #ROUGE-2 F1
+  rouge_l: 0.10 #ROUGE-L F1
+  bertscore_f1: 0.80 #BERTScore F1 - semantic similarity
+  judge_faithfulness: 3.0 #out of 5
+  judge_coverage: 3.0
+  judge_fluency: 3.5 #fluency should be consistently high
+  judge_conciseness: 3.0
+  judge_overall: 3.0
+
+#drift thresholds (used by monitoring/drift_report.py)
+drift:
+  p_value: 0.05 #welch t-test significance level
+  min_samples: 5 #need at least this many recent runs to test drift
+  alert_on:
+    - judge_overall
+    - judge_faithfulness
+    - bertscore_f1
+    - latency_s
