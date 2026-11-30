@@ -365,7 +365,7 @@ def preprocess_episode(
     
     total_tokens = sum(c.token_count for c in chunks)
     logger.info(
-        "Episode '%s': %d chunks, %d total chunks",
+        "Episode '%s': %d chunks, %d total tokens",
         title, len(chunks), total_tokens,
     )
 
