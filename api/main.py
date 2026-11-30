@@ -402,3 +402,65 @@ def list_summaries(
             summarized_at=s["summarized_at"],
         ))
     return results 
+
+@app.get("/summaries/{episode_id}", response_model=EpisodeSummaryOut, tags=["Summaries"])
+def get_summary(episode_id: str):
+    """Retrieve a single summary by episode ID """
+    path = OUTPUTS_DIR / f"{episode_id}_summary.json"
+    if not path.exists():
+        raise HTTPException(status_code=404, detail=f"Summary not found for episode_id: {episode_id}")
+    with open(path) as f:
+        s = json.load(f)
+    return EpisodeSummaryOut(
+        episode_id=s["episode_id"],
+        title=s["title"],
+        podcast_name=s["podcast_name"],
+        pub_date=s["pub_date"],
+        final_summary=s["final_summary"],
+        chunk_summaries=[ChunkSummaryOut(**c) for c in s["chunk_summaries"]],
+        model=s["model"],
+        provider=s["provider"],
+        prompt_version=s["prompt_version"],
+        total_input_tokens=s["total_input_tokens"],
+        total_output_tokens=s["total_output_tokens"],
+        total_latency_ms=s["total_latency_ms"],
+        num_chunks=s["num_chunks"],
+        summarized_at=s["summarized_at"],
+    )
+
+@app.get("/drift", tags=["Monitoring"])
+def drift_report():
+    """Run and return the latest drift report comparing baseline vs. recent summaries"""
+    from monitoring.drift_report import generate_report, DriftReport
+    db_path = Path(os.getenv("MONITORING_DB", "data/monitoring.db"))
+    if not db_path.exists():
+        raise HTTPException(status_code=503, detail="Monitoring BD not found - run the pipeline first")
+    report =  generate_report(str(db_path))
+    if report is None:
+        return {"status": "insufficient_data", "message": "Not enough runs to compute drift yet."}
+    return {
+        "status": "ok",
+        "generated_at": report.generated_at.isoformat(),
+        "baseline_window": report.baseline_window,
+        "recent_window": report.recent_window,
+        "alerts": [
+            {
+                "metric": a.metric,
+                "baseline_mean": a.baseline_mean,
+                "recent_mean": a.recent_mean,
+                "delta": a.delta,
+                "p_value": a.p_value,
+                "severity": a.severity,
+            }
+            for a in report.alerts
+        ],
+        "metrics": {
+            k: {
+                "baseline_mean": v.mean,
+                "baseline_std": v.std,
+                "recent_mean": v.mean,
+                "n": v.n,
+            }
+            for k, v in report.metrics.items()
+        }
+    }
