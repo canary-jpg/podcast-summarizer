@@ -22,38 +22,36 @@ Requirements:
     pip install fastapi uvicorn[standard] pydantic python-dotenv
 """
 
-import json 
-import logging 
-import os 
-import sys 
+import json
+import logging
+import os
+import sys
 from contextlib import asynccontextmanager
-from pathlib import Path 
-from typing import Optional
+from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query, BackgroundTasks
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 
 load_dotenv()
 
 #add project root to path so we can import sibling packages
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from summarization.summarization import DEFAULT_MODELS
 from api.middleware import LoggingMiddleware, RateLimitMiddleware
 from api.schemas import (
+    BertScoreOut,
+    ChunkSummaryOut,
+    EpisodeSummaryOut,
+    EvalOut,
+    EvalRequest,
+    HealthResponse,
+    LLMJudgeOut,
+    RougeOut,
     SummarizedRequest,
     SummarizeResponse,
-    EvalRequest,
-    EvalOut,
-    EpisodeSummaryOut,
-    ChunkSummaryOut,
-    RougeOut,
-    BertScoreOut,
-    LLMJudgeOut,
-    HealthResponse,
 )
+from summarization.summarization import DEFAULT_MODELS
 
 #--Logging-----------------------------------------------------------
 
@@ -124,9 +122,9 @@ app.add_middleware(
 
 #--Helper: load pipeline modules lazily------------------------------------------------
 
-def get_summarizer_client(provider: str, model: Optional[str]):
+def get_summarizer_client(provider: str, model: str | None):
     """Import and instantiate the correct LLM client """
-    from summarization.summarization import build_client, DEFAULT_MODELS
+    from summarization.summarization import DEFAULT_MODELS, build_client
     resolved_model = model or DEFAULT_MODELS.get(provider, DEFAULT_MODELS["anthropic"])
     return build_client(provider, resolved_model)
 
@@ -141,13 +139,15 @@ def run_full_pipeline(req: SummarizedRequest) -> list[dict]:
         ListenNotesClient,
         Transcriber,
         fetch_rss_episodes,
+    )
+    from ingestion.fetch_episodes import (
         run_pipeline as ingest_pipeline,
     )
     from ingestion.preprocess import process_file as preprocess_file
     from summarization.summarization import (
+        Tracker,
         load_prompt,
         summarize_episode,
-        Tracker,
     )
 
     #Ingestion
@@ -431,7 +431,7 @@ def get_summary(episode_id: str):
 @app.get("/drift", tags=["Monitoring"])
 def drift_report():
     """Run and return the latest drift report comparing baseline vs. recent summaries"""
-    from monitoring.drift_report import generate_report, DriftReport
+    from monitoring.drift_report import generate_report
     db_path = Path(os.getenv("MONITORING_DB", "data/monitoring.db"))
     if not db_path.exists():
         raise HTTPException(status_code=503, detail="Monitoring BD not found - run the pipeline first")

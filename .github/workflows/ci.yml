@@ -38,9 +38,9 @@ jobs:
           python-version: "3.11"
           cache: pip
       - name: Install dependencies
-        run: pip install -r infra/requirements.txt mypy
+        run: pip install -r infra/requirements.txt mypy types-PyYAML
       - name: mypy
-        run: mypy ingestion/ summarization/ evaluation/ monitoring/ api/ --ignore-missing-imports
+        run: mypy ingestion/ summarization/ evaluation/ monitoring/ api/ --ignore-missing-imports --explicit-package-bases
 
   test:
     name: Unit Tests
