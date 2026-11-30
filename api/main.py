@@ -181,7 +181,7 @@ def run_full_pipeline(req: SummarizedRequest) -> list[dict]:
             preprocessed_paths.append(out)
 
     #Summarization
-    llm_client - get_summarizer_client(req.provider.value, req.model)
+    llm_client = get_summarizer_client(req.provider.value, req.model)
     prompts, prompt_version = load_prompt(req.prompt_version)
     tracker = Tracker(enabled=False) #no W&B tracking via API by default
 
