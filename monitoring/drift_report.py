@@ -26,16 +26,16 @@ Requirements:
     pip install scipy
 """
 
-import argparse 
-import json 
+import argparse
+import json
 import logging
 import sqlite3
-import statistics 
-import sys 
-from dataclass import asdict, dataclass, field 
-from datetime import datetime, timedelta, timezone 
-from pathlib import Path 
-from typing import Optional 
+import statistics
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from dataclass import asdict, dataclass, field
 
 ##--Logging----------------------------------------------------------------------
 
@@ -88,7 +88,7 @@ class DriftAlert:
     delta: float #recent - baseline
     delta_pct: float #relative change
     is_degradation: bool #true if the change is in the bad direction
-    p_value: Optional[float] = None 
+    p_value: float | None = None 
     significant: bool = False 
 
 @dataclass 
@@ -147,7 +147,7 @@ def summarize_window(values: list[float], metric: str, table: str) -> MetricWind
 
 #--Statistical test------------------------------------------------------------------------------------
 
-def welch_t_test(a: list[float], b: list[float]) -> Optional[float]:
+def welch_t_test(a: list[float], b: list[float]) -> float | None:
     """
     Welch's t-test p-value for two independent sampels of unequal variance.
     Returns None if scipy is not installed or samples are too small.
@@ -156,7 +156,7 @@ def welch_t_test(a: list[float], b: list[float]) -> Optional[float]:
     if len(a) < 2 or len(b) < 2:
         return None 
     try:
-        from scipy import stats 
+        from scipy import stats
         _, p = stats.ttest_ind(a, b, equal_var=False)
         return float(p)
     except ImportError:
@@ -170,7 +170,7 @@ def detect_drift(
     metric: str,
     direction: str,
     tolerance: float,
-) -> Optional[DriftAlert]:
+) -> DriftAlert | None:
     """
     Compare baseline and recent windows.
     Returns a DriftAlert if the relative change exceeds `tolerance`,

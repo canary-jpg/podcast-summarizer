@@ -4,8 +4,9 @@ Keeping schemas separate from route logic makes them easy to version
 and reuse across routes, tests, and client SDKs.
 """
 
-from enum import Enum 
-from typing import Optional 
+from enum import Enum
+from typing import ClassVar
+
 from pydantic import BaseModel, Field, HttpUrl
 
 #--Enums-------------------------------------------------------------
@@ -36,9 +37,9 @@ class SummarizedRequest(BaseModel):
     The API handles ingestion -> preprocessing -> summarization end-to-end
     """
     #source: exactly one of these should be set
-    query: Optional[str] = Field(None, description="Keyword search via Listen Notes")
-    podcast_id: Optional[str] = Field(None, description="Listen Notes podcast ID")
-    rss_url: Optional[HttpUrl] = Field(None, description="Direct RSS feed URL")
+    query: str | None = Field(None, description="Keyword search via Listen Notes")
+    podcast_id: str | None = Field(None, description="Listen Notes podcast ID")
+    rss_url: HttpUrl | None = Field(None, description="Direct RSS feed URL")
 
     #ingestion options
     max_episodes: int = Field(1, ge=1, le=10, description="Episodes to fetch and summarize")
@@ -47,7 +48,7 @@ class SummarizedRequest(BaseModel):
 
     #summarization options
     provider: LLMProvider = Field(LLMProvider.anthropic, description="LLM provider")
-    model: Optional[str] = Field(None, description="Model name override")
+    model: str | None = Field(None, description="Model name override")
     prompt_version: str = Field("v1", description="Prompt version from configs/prompts.yaml")
 
     #preprocessing options
@@ -55,7 +56,7 @@ class SummarizedRequest(BaseModel):
     overlap_tokens: int = Field(150, ge=0, le=500)
 
     class Config:
-        json_schema_extra = {
+        json_schema_extra: ClassVar[dict] = {
             "example": {
                 "query": "machine_learning",
                 "max_episodes": 2, 
@@ -69,7 +70,7 @@ class SummarizedRequest(BaseModel):
 class EvalRequest(BaseModel):
     """Request body for POST /eval: score an existing summary. """
     episode_id: str = Field(..., description="Episode ID from a previous /summarize call")
-    reference_text: Optional[str] = Field(None, description="Human-written reference summary for ROUGE/BERTScore")
+    reference_text: str | None = Field(None, description="Human-written reference summary for ROUGE/BERTScore")
     run_llm_judge: bool = Field(True, description="Run LLM-as-judge scorer")
 
 
@@ -121,10 +122,10 @@ class LLMJudgeOut(BaseModel):
 class EvalOut(BaseModel):
     episode_id:         str 
     title:              str 
-    rouge:              Optional[RougeOut] = None 
-    bertscore:          Optional[BertScoreOut] = None 
-    llm_judge:          Optional[LLMJudgeOut] = None 
-    passed_thresholds:  Optional[bool] = None 
+    rouge:              RougeOut | None = None 
+    bertscore:          BertScoreOut | None = None 
+    llm_judge:          LLMJudgeOut | None = None 
+    passed_thresholds:  bool | None = None 
     threshold_failures: list[str] = []
     evaluated_at:       str 
 

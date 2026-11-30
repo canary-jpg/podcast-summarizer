@@ -25,15 +25,14 @@ Requirements:
 import argparse
 import json
 import logging
-import re 
-import unicodedata 
-from dataclasses import asdict, dataclass, field 
-from pathlib import Path 
-from typing import Optional 
+import re
+import unicodedata
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
 
-import nltk 
-import tiktoken 
-from tqdm import tqdm 
+import nltk
+import tiktoken
+from tqdm import tqdm
 
 #dowload sentence tokenizer quietly if not already present
 nltk.download("punkt", quiet=True)
@@ -69,8 +68,8 @@ class Chunk:
     chunk_index: int
     text: str
     token_count: int
-    start_time: Optional[float] = None # seconds into episode
-    end_time: Optional[float] = None 
+    start_time: float | None = None # seconds into episode
+    end_time: float | None = None 
     word_count: int = 0
 
     def to_dict(self) -> dict:
@@ -157,7 +156,7 @@ def chunk_by_segments(
     chunks: list[Chunk] = []
     current_texts: list[str] = []
     current_tokens = 0
-    current_start: Optional[float] = None 
+    current_start: float | None = None 
     overlap_text = ""
 
     def flush(end_time: float) -> None:
@@ -188,7 +187,6 @@ def chunk_by_segments(
             overlap_tokens_remaining-= seg_tokens 
 
         overlap_text = " ".join(overlap_parts)
-        current_text = []
         current_tokens = 0
         current_start = None 
     
@@ -199,7 +197,6 @@ def chunk_by_segments(
 
         seg_tokens = count_tokens(seg_text)
         seg_start = seg.get("start")
-        seg_end = seg.get("end")
 
         if current_start is None:
             current_start = seg_start 
@@ -313,7 +310,7 @@ def preprocess_episode(
     episode_data: dict,
     max_tokens: int,
     overlap_tokens: int,
-) -> Optional[ProcessedEpisode]:
+) -> ProcessedEpisode | None:
     """
     Full preprocessing pipeline for a single episode:
     1. extract and clean transcript
@@ -391,7 +388,7 @@ def process_file(
     max_tokens: int,
     overlap_tokens: int,
     skip_existing: bool,
-) -> Optional[Path]:
+) -> Path | None:
     """Load a raw episode JSON, preprocess it, and write the result """
     out_path = output_dir / input_path.name.replace(".json", "_preprocessed.json")
 

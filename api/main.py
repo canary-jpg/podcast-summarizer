@@ -290,7 +290,7 @@ def summarize(req: SummarizedRequest, background_tasks: BackgroundTasks):
     background_tasks.add_task(_log_to_db, saved_paths)
 
     return SummarizeResponse(
-        summaries=summaries,
+        summaries=out_summaries,
         total_episodes=len(out_summaries),
         total_input_tokens=sum(s.total_input_tokens for s in out_summaries),
         total_output_tokens=sum(s.total_output_tokens for s in out_summaries),

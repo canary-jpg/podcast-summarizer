@@ -34,20 +34,18 @@ Requirements:
 """
 
 import argparse
-import csv 
-import json 
-import logging 
-import os 
-import sys 
-import time 
-from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone 
-from pathlib import Path 
-from typing import Optional 
+import csv
+import json
+import logging
+import os
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
 
-import yaml 
+import yaml
 from dotenv import load_dotenv
-from tqdm import tqdm 
+from tqdm import tqdm
 
 load_dotenv()
 
@@ -159,7 +157,7 @@ class LLMJudgeScores:
     overall: float = 0.0 
     reasons: dict = field(default_factory=dict)
     raw_response: str = ""
-    error: Optional[str] = None 
+    error: str | None = None 
 
 @dataclass 
 class EvalResult:
@@ -171,12 +169,12 @@ class EvalResult:
     summary_length_chars: int 
     summary_word_count: int 
     num_chunks: int 
-    rouge: Optional[RougeScores] = None 
-    bertscore: Optional[BertScores] = None 
-    llm_judge: Optional[LLMJudgeScores] = None 
+    rouge: RougeScores | None = None 
+    bertscore: BertScores | None = None 
+    llm_judge: LLMJudgeScores | None = None 
     has_reference: bool = False 
     evaluated_at: str = ""
-    passed_thresholds: Optional[bool] = None 
+    passed_thresholds: bool | None = None 
     threshold_failures: list = field(default_factory=list)
 
     def to_dict(self) -> dict:
@@ -242,7 +240,7 @@ def compute_bertscore(hypothesis: str, reference: str) -> BertScores:
     Uses the 'distilbert-base-uncased' model by default for speed.
     Switch to 'roberta-large' for higher accuracy at the cost of more RAM
     """
-    from bert_score import score as bert_score 
+    from bert_score import score as bert_score
     P, R, F1 = bert_score(
         [hypothesis],
         [reference],
@@ -290,8 +288,7 @@ def compute_llm_judge(
         #strip markdown code fences if the model added them
         if raw.startswith("```"):
             raw = raw.split("```")[1]
-            if raw.startswith("json"):
-                raw = raw[4:]
+            raw = raw.removeprefix("json")
         raw = raw.strip()
 
         parsed = json.loads(raw)
@@ -361,7 +358,7 @@ def check_thresholds(result: EvalResult, thresholds: dict) -> tuple[bool, list[s
 
 def evaluate_summary(
     summary: dict,
-    reference_text: Optional[str],
+    reference_text: str | None,
     use_llm_judge: bool,
     thresholds: dict,
 ) -> EvalResult:
@@ -440,11 +437,11 @@ def evaluate_summary(
 
 def process_file(
     summary_path: Path,
-    reference_dir: Optional[Path],
+    reference_dir: Path | None,
     use_llm_judge: bool,
     thresholds: dict,
     skip_existing: bool,
-) -> Optional[EvalResult]:
+) -> EvalResult | None:
     out_path = EVAL_DIR / summary_path.name.replace("_summary.json", "_eval.json")
 
     if skip_existing and out_path.exists():

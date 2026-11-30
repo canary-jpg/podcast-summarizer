@@ -26,13 +26,12 @@ Requirements:
     (SQLite is in Python's stdlib - no extra install needed)
 """
 
-import argparse 
-import json 
-import logging 
+import argparse
+import json
+import logging
 import sqlite3
-from datetime import datetime, timezone 
-from pathlib import Path 
-from typing import Optional 
+from datetime import datetime, timezone
+from pathlib import Path
 
 #--Logging---------------------------------------------------------
 
@@ -163,7 +162,7 @@ def log_eval(eval_result: dict, conn: sqlite3.Connection) -> bool:
     now = datetime.now(tz=timezone.utc).isoformat()
     rouge = eval_result.get("rouge") or {}
     bertscore = eval_result.get("bertscore") or {}
-    judge = eval_result  # scores stored as flat keys e.g. judge_overall
+    
 
     try:
         conn.execute(

@@ -27,18 +27,17 @@ Requirements:
 """
 
 import argparse
-import json 
-import logging 
-import os 
-import time 
-from dataclasses import asdict, dataclass, field 
-from datetime import datetime, timezone 
-from pathlib import Path 
-from typing import Optional
+import json
+import logging
+import os
+import time
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from pathlib import Path
 
-import yaml 
+import yaml
 from dotenv import load_dotenv
-from tqdm import tqdm 
+from tqdm import tqdm
 
 load_dotenv()
 
@@ -167,7 +166,7 @@ class AnthropicClient:
         }
 
 class OpenAIClient:
-    def __init__(self, model: str = "gpt-4o", base_url: Optional[str] = None):
+    def __init__(self, model: str = "gpt-4o", base_url: str | None = None):
         from openai import OpenAI
         self.client = OpenAI(
             api_key=os.getenv("OPEN_API_KEY", "ollama"), #ollama for local
@@ -194,7 +193,7 @@ class OpenAIClient:
             "latency_ms": latency_ms,
         }
 
-def build_client(provider: str, model: str, base_url: Optional[str] = None):
+def build_client(provider: str, model: str, base_url: str | None = None):
     """Factory - returns a client with a unified .complete() interface. """
     if provider == "anthropic":
         return AnthropicClient(model=model)
@@ -399,7 +398,7 @@ def process_file(
     tracker: Tracker,
     provider: str,
     skip_existing: bool
-) -> Optional[Path]:
+) -> Path | None:
     out_path = output_dir / input_path.name.replace("_preprocessed.json", "_summary.json")
 
     if skip_existing and out_path.exists():

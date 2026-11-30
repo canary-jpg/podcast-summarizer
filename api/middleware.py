@@ -6,14 +6,15 @@ Middleware for the podcast summarizer FastAPI app:
     - Correlation of slow requests for performance monitoring
 """
 
-import logging 
-import time 
-import uuid 
+import logging
+import time
+import uuid
 from collections import defaultdict
-from typing import Callable 
+from collections.abc import Callable
+from typing import ClassVar
 
-from fastapi import Request, Response 
-from starlette.middleware.base import BaseHTTPMiddleware 
+from fastapi import Request, Response
+from starlette.middleware.base import BaseHTTPMiddleware
 
 logger = logging.getLogger("api.middleware")
 
@@ -70,7 +71,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     but in-memory is fine for a single-process deployment
     """
 
-    EXCLUDED_PATHS = {"/health", "/docs", "/openai.json", "/redoc"}
+    EXCLUDED_PATHS: ClassVar[set[str]] = {"/health", "/docs", "/openai.json", "/redoc"}
 
     def __init__(self, app, max_requests: int = 10, window_seconds: int = 60):
         super().__init__(app)

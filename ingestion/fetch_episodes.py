@@ -11,15 +11,15 @@ Requirements:
 """
 
 import argparse
-import json 
-import os 
-import time 
+import json
 import logging
+import os
+import time
 from dataclasses import asdict, dataclass, field
-from pathlib import Path 
-from typing import Optional
-import requests 
-import whisper 
+from pathlib import Path
+
+import requests
+import whisper
 from dotenv import load_dotenv
 from tqdm import tqdm
 
@@ -53,7 +53,7 @@ class Episode:
     audio_url: str 
     pub_date: str  #ISO 8601
     duration_seconds: int 
-    transcript: Optional[str] = None 
+    transcript: str | None = None 
     transcript_segments: list = field(default_factory=list)
     source: str = "listen_notes" #for provence tracking
     ingested_at: str = ""
@@ -76,7 +76,7 @@ class ListenNotesClient:
         self.session.headers.update({"X-ListenAPI-Key": api_key})
 
 
-    def _get(self, endpoint: str, params: dict = None) -> dict:
+    def _get(self, endpoint: str, params: dict | None = None) -> dict:
         url = f"{LISTEN_NOTES_BASE_URL}/{endpoint}"
         resp = self.session.get(url, params=params, timeout=30)
         resp.raise_for_status()
@@ -112,7 +112,7 @@ class ListenNotesClient:
         """Normalize a Listen Notes episode dict into our Episode dataclass. """
         pub_date = raw.get("pub_date_ms", 0)
         if pub_date:
-            from datetime import datetime, timezone 
+            from datetime import datetime, timezone
             pub_date = datetime.fromtimestamp(
                 pub_date / 1000, tz=timezone.utc 
             ).isoformat()
@@ -207,7 +207,8 @@ class Transcriber:
         Download audio to a temp file and transcribe it.
         Returns Whisper's full result dict (text + segments)
         """
-        import tempfile 
+        import tempfile
+
         import requests
 
         logger.info("Downloaded audio: %s", audio_url[:80] + "...")
@@ -217,8 +218,7 @@ class Transcriber:
         try:
             r = requests.get(audio_url, allow_redirects=True, stream=True)
             with open(tmp_path, "wb") as f:
-                for chunk in r.iter_content(chunk_size=8192):
-                    f.write(chunk)
+                f.writelines(r.iter_content(chunk_size=8192))
             logger.info("Transcribing with Whisper...")
             result = self.model.transcribe(tmp_path, verbose=False)
             return result
@@ -235,7 +235,7 @@ class Transcriber:
 
 def save_episode(episode: Episode, output_dir: Path) -> Path:
     """ Persist an Episode to JSON. Returns the output path"""
-    from datetime import datetime, timezone 
+    from datetime import datetime, timezone
     episode.ingested_at = datetime.now(tz=timezone.utc).isoformat()
     out_path = output_dir / f"{episode.id}.json"
     with open(out_path, "w") as f:
@@ -245,7 +245,7 @@ def save_episode(episode: Episode, output_dir: Path) -> Path:
 
 def run_pipeline(
     episodes: list[Episode],
-    transcriber: Optional[Transcriber],
+    transcriber: Transcriber | None,
     skip_existing: bool = True,) -> list[Path]:
     """
     Main ingestion loop:
