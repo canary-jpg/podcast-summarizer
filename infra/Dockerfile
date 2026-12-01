@@ -22,7 +22,7 @@ RUN pip install --upgrade pip \
     && pip install --prefix=/install -r requirements.txt 
 
 # prep-download NLTK data
-RUN python -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab')"
+RUN PYTHONPATH=/install/lib/python3.11/site-packages python -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab')"
 
 
 # Stage 2: runtime
