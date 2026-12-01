@@ -291,8 +291,8 @@ def generate_report(
         if any(a.significant for a in alerts):
             lines.append("\n* statistically significant (p < 0.05)")
         
-        report.summary = "\n".join(lines)
-        return report 
+    report.summary = "\n".join(lines)
+    return report 
 
 
 def print_report(report: DriftReport):
