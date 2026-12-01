@@ -383,7 +383,7 @@ def summarize_episode(
         total_output_tokens=total_output,
         total_latency_ms=total_latency,
         num_chunks=len(chunks),
-        summarized_at=datetime.now(tz=datetime.utc).isoformat(),
+        summarized_at=datetime.now(tz=datetime.UTC).isoformat(),
     )
 
     tracker.log_summary(summary)

@@ -376,7 +376,7 @@ def evaluate_summary(
         summary_word_count=len(final_summary.split()),
         num_chunks=summary.get("num_chunks", 0),
         has_reference=reference_text is not None,
-        evaluated_at=datetime.now(tz=datetime.utc).isoformat(),
+        evaluated_at=datetime.now(tz=datetime.UTC).isoformat(),
     )
 
     #ROUGE

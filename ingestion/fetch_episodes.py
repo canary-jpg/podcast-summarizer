@@ -114,7 +114,7 @@ class ListenNotesClient:
         if pub_date:
             from datetime import datetime, timezone
             pub_date = datetime.fromtimestamp(
-                pub_date / 1000, tz=datetime.utc 
+                pub_date / 1000, tz=datetime.UTC
             ).isoformat()
 
         return Episode(
@@ -236,7 +236,7 @@ class Transcriber:
 def save_episode(episode: Episode, output_dir: Path) -> Path:
     """ Persist an Episode to JSON. Returns the output path"""
     from datetime import datetime, timezone
-    episode.ingested_at = datetime.now(tz=datetime.utc).isoformat()
+    episode.ingested_at = datetime.now(tz=datetime.UTC).isoformat()
     out_path = output_dir / f"{episode.id}.json"
     with open(out_path, "w") as f:
         json.dump(episode.to_json(), f, indent=2, ensure_ascii=False)
