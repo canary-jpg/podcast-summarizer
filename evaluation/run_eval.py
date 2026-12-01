@@ -34,24 +34,23 @@ Requirements:
 """
 
 import argparse
-import csv 
-import json 
-import logging 
-import os 
-import sys 
-import time 
-from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone 
-from pathlib import Path 
-from typing import Optional 
+import csv
+import json
+import logging
+import os
+import time
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
 
-import yaml 
+import yaml  # type: ignore[import-untyped]
+from anthropic.types import TextBlock
 from dotenv import load_dotenv
-from tqdm import tqdm 
+from tqdm import tqdm
 
 load_dotenv()
 
-#--Logging--------------------------------------------------------------------------
+# --Logging--------------------------------------------------------------------------
 
 logging.basicConfig(
     level=logging.INFO,
@@ -60,7 +59,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("eval")
 
-#--Config----------------------------------------------------------------------------
+# --Config----------------------------------------------------------------------------
 
 OUTPUTS_DIR = Path("data/outputs")
 EVAL_DIR = Path("data/eval_results")
@@ -68,16 +67,16 @@ EVAL_DIR.mkdir(parents=True, exist_ok=True)
 
 THRESHOLDS_CONFIG = Path("configs/eval_thresholds.yaml")
 
-#Default thresholds - override in configs/eval_thresholds.yaml
+# Default thresholds - override in configs/eval_thresholds.yaml
 DEFAULT_THRESHOLDS = {
-    "rouge1_f": 0.20, #lenient: reference summaries for podcasts are rare
+    "rouge1_f": 0.20,  # lenient: reference summaries for podcasts are rare
     "rouge2_f": 0.05,
     "rougeL_f": 0.15,
-    "bertscore_f1": 0.82, #BERTScore is high by default; 0.82 is a reasonable floor
-    "llm_overall": 3.0,  #out of 5
+    "bertscore_f1": 0.82,  # BERTScore is high by default; 0.82 is a reasonable floor
+    "llm_overall": 3.0,  # out of 5
 }
 
-#LLM judge rubric: scored 1-5 on each dimension
+# LLM judge rubric: scored 1-5 on each dimension
 JUDGE_SYSTEM_PROMPT = """You are an expert evaluator of automatically generated podcast summaries.
 You will be given a podcast episode's title, description, and a generated summary.
 Score the summary on each of these FIVE dimensions from 1 (poor) to 5 (excellent):
@@ -129,58 +128,62 @@ Scoring guide:
     overall      - Holistic quality as a podcast summary a listener would actuall find useful.
 """
 
-#--Data Models---------------------------------------------------------------------------------------
+# --Data Models---------------------------------------------------------------------------------------
+
 
 @dataclass
 class RougeScores:
     rouge1_precision: float = 0.0
     rouge1_recall: float = 0.0
-    rouge1_f: float = 0.0 
+    rouge1_f: float = 0.0
     rouge2_precision: float = 0.0
-    rouge2_recall: float = 0.0 
-    rouge2_f: float = 0.0 
-    rougeL_precision: float = 0.0 
-    rougeL_recall: float = 0.0 
-    rougeL_f: float = 0.0 
+    rouge2_recall: float = 0.0
+    rouge2_f: float = 0.0
+    rougeL_precision: float = 0.0
+    rougeL_recall: float = 0.0
+    rougeL_f: float = 0.0
 
-@dataclass 
+
+@dataclass
 class BertScores:
-    precision: float = 0.0 
-    recall: float = 0.0 
-    f1: float = 0.0 
+    precision: float = 0.0
+    recall: float = 0.0
+    f1: float = 0.0
     model_used: str = ""
 
-@dataclass 
+
+@dataclass
 class LLMJudgeScores:
     faithfulness: float = 0.0
-    coverage: float = 0.0 
-    fluency: float = 0.0 
-    conciseness: float = 0.0 
-    overall: float = 0.0 
+    coverage: float = 0.0
+    fluency: float = 0.0
+    conciseness: float = 0.0
+    overall: float = 0.0
     reasons: dict = field(default_factory=dict)
     raw_response: str = ""
-    error: Optional[str] = None 
+    error: str | None = None
 
-@dataclass 
+
+@dataclass
 class EvalResult:
-    episode_id: str 
-    title: str 
-    podcast_name: str 
-    model: str 
-    prompt_version: str 
-    summary_length_chars: int 
-    summary_word_count: int 
-    num_chunks: int 
-    rouge: Optional[RougeScores] = None 
-    bertscore: Optional[BertScores] = None 
-    llm_judge: Optional[LLMJudgeScores] = None 
-    has_reference: bool = False 
+    episode_id: str
+    title: str
+    podcast_name: str
+    model: str
+    prompt_version: str
+    summary_length_chars: int
+    summary_word_count: int
+    num_chunks: int
+    rouge: RougeScores | None = None
+    bertscore: BertScores | None = None
+    llm_judge: LLMJudgeScores | None = None
+    has_reference: bool = False
     evaluated_at: str = ""
-    passed_thresholds: Optional[bool] = None 
+    passed_thresholds: bool | None = None
     threshold_failures: list = field(default_factory=list)
 
     def to_dict(self) -> dict:
-        """Flatten for CSV export """
+        """Flatten for CSV export"""
         flat = {
             "episode_id": self.episode_id,
             "title": self.title,
@@ -195,24 +198,30 @@ class EvalResult:
             "evaluated_at": self.evaluated_at,
         }
         if self.rouge:
-            flat.update({
-                "rouge1_f": round(self.rouge.rouge1_f, 4),
-                "rouge2_f": round(self.rouge.rouge2_f, 4),
-                "rougeL_f": round(self.rouge.rougeL_f, 4),
-            })
+            flat.update(
+                {
+                    "rouge1_f": round(self.rouge.rouge1_f, 4),
+                    "rouge2_f": round(self.rouge.rouge2_f, 4),
+                    "rougeL_f": round(self.rouge.rougeL_f, 4),
+                }
+            )
         if self.bertscore:
             flat["bertscore_f1"] = round(self.bertscore.f1, 4)
         if self.llm_judge:
-            flat.update({
-                "judge_faithfulness": self.llm_judge.faithfulness,
-                "judge_coverage": self.llm_judge.coverage,
-                "judge_fluency": self.llm_judge.fluency,
-                "judge_conciseness": self.llm_judge.conciseness,
-                "judge_overall": self.llm_judge.overall,
-            })
-        return flat 
+            flat.update(
+                {
+                    "judge_faithfulness": self.llm_judge.faithfulness,
+                    "judge_coverage": self.llm_judge.coverage,
+                    "judge_fluency": self.llm_judge.fluency,
+                    "judge_conciseness": self.llm_judge.conciseness,
+                    "judge_overall": self.llm_judge.overall,
+                }
+            )
+        return flat
 
-#--Scorers------------------------------------------------------------------
+
+# --Scorers------------------------------------------------------------------
+
 
 def compute_rouge(hypothesis: str, reference: str) -> RougeScores:
     """
@@ -220,9 +229,8 @@ def compute_rouge(hypothesis: str, reference: str) -> RougeScores:
     Requires a human-written reference - use LLM judge when unavailable
     """
     from rouge_score import rouge_scorer
-    scorer = rouge_scorer.RougeScorer(
-        ["rouge1", "rouge2", "rougeL"], use_stemmer=True
-    )
+
+    scorer = rouge_scorer.RougeScorer(["rouge1", "rouge2", "rougeL"], use_stemmer=True)
     scores = scorer.score(reference, hypothesis)
     return RougeScores(
         rouge1_precision=scores["rouge1"].precision,
@@ -236,13 +244,15 @@ def compute_rouge(hypothesis: str, reference: str) -> RougeScores:
         rougeL_f=scores["rougeL"].fmeasure,
     )
 
+
 def compute_bertscore(hypothesis: str, reference: str) -> BertScores:
     """
     Compute BERTScore F1 between generated and referenced summary.
     Uses the 'distilbert-base-uncased' model by default for speed.
     Switch to 'roberta-large' for higher accuracy at the cost of more RAM
     """
-    from bert_score import score as bert_score 
+    from bert_score import score as bert_score
+
     P, R, F1 = bert_score(
         [hypothesis],
         [reference],
@@ -255,6 +265,7 @@ def compute_bertscore(hypothesis: str, reference: str) -> BertScores:
         f1=float(F1[0]),
         model_used="distilbert-base-uncased",
     )
+
 
 def compute_llm_judge(
     summary: dict,
@@ -274,7 +285,7 @@ def compute_llm_judge(
     user_prompt = JUDGE_USER_TEMPLATE.format(
         title=summary.get("title", ""),
         podcast_name=summary.get("podcast_name", ""),
-        description=summary.get("description", "")[:500],  #truncate long descriptions
+        description=summary.get("description", "")[:500],  # truncate long descriptions
         summary=summary.get("final_summary", ""),
     )
 
@@ -285,13 +296,12 @@ def compute_llm_judge(
             system=JUDGE_SYSTEM_PROMPT,
             messages=[{"role": "user", "content": user_prompt}],
         )
-        raw = response.content[0].text.strip()
+        raw = next(b.text for b in response.content if isinstance(b, TextBlock))
 
-        #strip markdown code fences if the model added them
+        # strip markdown code fences if the model added them
         if raw.startswith("```"):
             raw = raw.split("```")[1]
-            if raw.startswith("json"):
-                raw = raw[4:]
+            raw = raw.removeprefix("json")
         raw = raw.strip()
 
         parsed = json.loads(raw)
@@ -312,7 +322,9 @@ def compute_llm_judge(
         logger.warning("LLM judge call failed: %s", e)
         return LLMJudgeScores(error=str(e))
 
-#--Threshold checking-----------------------------------------------------------------
+
+# --Threshold checking-----------------------------------------------------------------
+
 
 def load_threshold() -> dict:
     if THRESHOLDS_CONFIG.exists():
@@ -321,6 +333,7 @@ def load_threshold() -> dict:
         logger.info("Loaded thresholds from %s", THRESHOLDS_CONFIG)
         return {**DEFAULT_THRESHOLDS, **loaded}
     return DEFAULT_THRESHOLDS
+
 
 def check_thresholds(result: EvalResult, thresholds: dict) -> tuple[bool, list[str]]:
     """
@@ -334,34 +347,29 @@ def check_thresholds(result: EvalResult, thresholds: dict) -> tuple[bool, list[s
             val = getattr(result.rouge, metric)
             threshold = thresholds.get(metric)
             if threshold and val < threshold:
-                failures.append(
-                    f"{metric}={val:.3f} < threshold {threshold}"
-                )
+                failures.append(f"{metric}={val:.3f} < threshold {threshold}")
 
     if result.bertscore and result.has_reference:
         val = result.bertscore.f1
         threshold = thresholds.get("bertscore_f1")
         if threshold and val < threshold:
-            failures.append(
-                f"bertscore_f1={val:.3f} < threshold {threshold}"
-            )
-    
+            failures.append(f"bertscore_f1={val:.3f} < threshold {threshold}")
+
     if result.llm_judge and not result.llm_judge.error:
-        val = result.llm_judge.overall 
+        val = result.llm_judge.overall
         threshold = thresholds.get("llm_overall")
         if threshold and val < threshold:
-            failures.append(
-                f"llm_overall={val:.1f} < threshold {threshold}"
-            )
-    
-    return len(failures) == 0, failures 
+            failures.append(f"llm_overall={val:.1f} < threshold {threshold}")
+
+    return len(failures) == 0, failures
 
 
-#--Main eval pipeline---------------------------------------------------------------------
+# --Main eval pipeline---------------------------------------------------------------------
+
 
 def evaluate_summary(
     summary: dict,
-    reference_text: Optional[str],
+    reference_text: str | None,
     use_llm_judge: bool,
     thresholds: dict,
 ) -> EvalResult:
@@ -378,10 +386,10 @@ def evaluate_summary(
         summary_word_count=len(final_summary.split()),
         num_chunks=summary.get("num_chunks", 0),
         has_reference=reference_text is not None,
-        evaluated_at=datetime.now(tz=timezone.utc).isoformat(),
+        evaluated_at=datetime.now(tz=UTC).isoformat(),
     )
 
-    #ROUGE
+    # ROUGE
     if reference_text:
         logger.info(" Computing ROUGE...")
         try:
@@ -393,18 +401,22 @@ def evaluate_summary(
                 result.rouge.rougeL_f,
             )
         except ImportError:
-            logger.warning(" rouge-score not installed - skipping ROUGE. pip install rouge-score")
+            logger.warning(
+                " rouge-score not installed - skipping ROUGE. pip install rouge-score"
+            )
 
-    #BERTScore
+    # BERTScore
     if reference_text:
         logger.info(" Computing BERTScore...")
         try:
             result.bertscore = compute_bertscore(final_summary, reference_text)
             logger.info("   BERTScore F1=%.3f", result.bertscore.f1)
         except ImportError:
-            logger.warning("    bert-score not installed - skipping. pip install bert-score")
+            logger.warning(
+                "    bert-score not installed - skipping. pip install bert-score"
+            )
 
-    #LLM judge
+    # LLM judge
     if use_llm_judge:
         api_key = os.getenv("ANTHROPIC_API_KEY")
         if not api_key:
@@ -424,27 +436,28 @@ def evaluate_summary(
                     result.llm_judge.conciseness,
                     result.llm_judge.overall,
                 )
-            time.sleep(0.3) #rate limit buffer
-    
-    #threshold check
+            time.sleep(0.3)  # rate limit buffer
+
+    # threshold check
     passed, failures = check_thresholds(result, thresholds)
-    result.passed_thresholds = passed 
+    result.passed_thresholds = passed
     result.threshold_failures = failures
 
     if failures:
         logger.warning("  THRESHOLD FAILURES: %s", " | ".join(failures))
     else:
         logger.info(" All thresholds passed")
-    
-    return result 
+
+    return result
+
 
 def process_file(
     summary_path: Path,
-    reference_dir: Optional[Path],
+    reference_dir: Path | None,
     use_llm_judge: bool,
     thresholds: dict,
     skip_existing: bool,
-) -> Optional[EvalResult]:
+) -> EvalResult | None:
     out_path = EVAL_DIR / summary_path.name.replace("_summary.json", "_eval.json")
 
     if skip_existing and out_path.exists():
@@ -452,7 +465,7 @@ def process_file(
         with open(out_path) as f:
             data = json.load(f)
 
-        #reconstruct a minimal EvalResult for CSV aggregation
+        # reconstruct a minimal EvalResult for CSV aggregation
         result = EvalResult(
             episode_id=data.get("episode_id", ""),
             title=data.get("title", ""),
@@ -463,13 +476,13 @@ def process_file(
             summary_word_count=data.get("summary_word_count", 0),
             num_chunks=data.get("num_chunks", 0),
         )
-        return result 
-    
+        return result
+
     with open(summary_path) as f:
         summary = json.load(f)
 
-    #look for a reference summary: data/references/<episode_id>.txt
-    reference_text = None 
+    # look for a reference summary: data/references/<episode_id>.txt
+    reference_text = None
     if reference_dir:
         episode_id = summary.get("episode_id", "")
         ref_path = reference_dir / f"{episode_id}.txt"
@@ -484,13 +497,14 @@ def process_file(
         json.dump(result.to_dict(), f, indent=2, ensure_ascii=False)
     logger.info("Saved eval: %s", out_path)
 
-    return result 
+    return result
+
 
 def write_csv_summary(results: list[EvalResult], output_path: Path):
-    """Write a flat CSV aggregating all eval results - easy to open in a notebook """
+    """Write a flat CSV aggregating all eval results - easy to open in a notebook"""
     rows = [r.to_dict() for r in results if r]
     if not rows:
-        return 
+        return
     fieldnames = list(rows[0].keys())
     with open(output_path, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
@@ -499,43 +513,51 @@ def write_csv_summary(results: list[EvalResult], output_path: Path):
     logger.info("Wrote CSV summary: %s", output_path)
 
 
-#--CLI---------------------------------------------------------------------------------------
+# --CLI---------------------------------------------------------------------------------------
+
 
 def parse_args():
     parser = argparse.ArgumentParser(
         description="Evaluate podcast summaries with ROUGE, BERTScore, and LLM-as-judge"
     )
     parser.add_argument(
-        "--file", type=Path, default=None,
-        help="Evaluate a single summary JSON"
+        "--file", type=Path, default=None, help="Evaluate a single summary JSON"
     )
     parser.add_argument(
-        "--input_dir", type=Path, default=OUTPUTS_DIR,
-        help="Directly of summary JSONs (default: data/outputs/)"
+        "--input_dir",
+        type=Path,
+        default=OUTPUTS_DIR,
+        help="Directly of summary JSONs (default: data/outputs/)",
     )
     parser.add_argument(
-        "--reference_dir", type=Path, default=None,
+        "--reference_dir",
+        type=Path,
+        default=None,
         help=(
             "Directory of reference summary .txt files named <episode_id>.txt"
             "Required for ROUGE and BERTScore"
         ),
     )
     parser.add_argument(
-        "--no_llm_judge", action="store_true",
-        help="Skip the LLM-as-judge scorer (faster, no API cost)"
+        "--no_llm_judge",
+        action="store_true",
+        help="Skip the LLM-as-judge scorer (faster, no API cost)",
     )
     parser.add_argument(
-        "--ci_mode", action="store_true",
+        "--ci_mode",
+        action="store_true",
         help=(
             "Exit with code 1 if any episode fails thresholds. "
             "Use this in GitHub Actions eval_gate.yml"
         ),
     )
     parser.add_argument(
-        "--no_skip", action="store_true",
-        help="Re-evaluate even if eval output already exists"
+        "--no_skip",
+        action="store_true",
+        help="Re-evaluate even if eval output already exists",
     )
     return parser.parse_args()
+
 
 def main():
     args = parse_args()
@@ -548,10 +570,9 @@ def main():
     else:
         files = sorted(args.input_dir.glob("*_summary.json"))
 
-    if not files: 
+    if not files:
         logger.warning("No summary files found in %s", args.input_dir)
         return
-
 
     logger.info("Evaluating %d summary file(s)", len(files))
 
@@ -566,12 +587,12 @@ def main():
         )
         if result:
             results.append(result)
-    
-    #Aggregate CSV
+
+    # Aggregate CSV
     csv_path = EVAL_DIR / "eval_summary.csv"
     write_csv_summary(results, csv_path)
 
-    #print summary table
+    # print summary table
     print("\n--Eval Results -----------------------------------")
     for r in results:
         judge_str = ""
@@ -589,9 +610,10 @@ def main():
 
     if args.ci_mode and any_failures:
         logger.error("One or more episodes failed eval thresholds. Blocking deploy")
-    
+
     print(f"\nDetailed results: {EVAL_DIR}/")
     print(f"CSV summary:        {csv_path}")
+
 
 if __name__ == "__main__":
     main()

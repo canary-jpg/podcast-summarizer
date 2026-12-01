@@ -1,0 +1,6 @@
+line-length = 100
+
+[lint]
+ignore = [
+   "BLE001", #allow broad Exception catches in background tasks / top-level handlers
+]
