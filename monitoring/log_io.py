@@ -30,7 +30,7 @@ import argparse
 import json
 import logging
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -119,7 +119,7 @@ def log_summary(summary: dict, conn: sqlite3.Connection) -> bool:
     re-running with a new prompt version creates a new row rather
     than overwriting - preserving history for trend analysis.
     """
-    now = datetime.now(tz=datetime.UTC).isoformat()
+    now = datetime.now(tz=UTC).isoformat()
     final_summary = summary.get("final_summary", "")
 
     try:
@@ -160,7 +160,7 @@ def log_summary(summary: dict, conn: sqlite3.Connection) -> bool:
 
 def log_eval(eval_result: dict, conn: sqlite3.Connection) -> bool:
     """Insert or replace an eval score record """
-    now = datetime.now(tz=datetime.UTC).isoformat()
+    now = datetime.now(tz=UTC).isoformat()
     rouge = eval_result.get("rouge") or {}
     bertscore = eval_result.get("bertscore") or {}
     

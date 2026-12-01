@@ -40,7 +40,7 @@ import logging
 import os
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import yaml  # type: ignore[import-untyped]
@@ -376,7 +376,7 @@ def evaluate_summary(
         summary_word_count=len(final_summary.split()),
         num_chunks=summary.get("num_chunks", 0),
         has_reference=reference_text is not None,
-        evaluated_at=datetime.now(tz=datetime.UTC).isoformat(),
+        evaluated_at=datetime.now(tz=UTC).isoformat(),
     )
 
     #ROUGE

@@ -33,7 +33,7 @@ import sqlite3
 import statistics
 import sys
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 ##--Logging----------------------------------------------------------------------
@@ -225,7 +225,7 @@ def generate_report(
     recent_days: int,
     tolerance: float,
 ) -> DriftReport:
-    now = datetime.now(tz=datetime.UTC)
+    now = datetime.now(tz=UTC)
     recent_start = now - timedelta(days=recent_days)
     baseline_start = now - timedelta(days=baseline_days + recent_days)
     baseline_end = recent_start 

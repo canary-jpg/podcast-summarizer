@@ -112,9 +112,9 @@ class ListenNotesClient:
         """Normalize a Listen Notes episode dict into our Episode dataclass. """
         pub_date = raw.get("pub_date_ms", 0)
         if pub_date:
-            from datetime import datetime, timezone
+            from datetime import UTC, datetime
             pub_date = datetime.fromtimestamp(
-                pub_date / 1000, tz=datetime.UTC
+                pub_date / 1000, tz=UTC
             ).isoformat()
 
         return Episode(
@@ -235,8 +235,8 @@ class Transcriber:
 
 def save_episode(episode: Episode, output_dir: Path) -> Path:
     """ Persist an Episode to JSON. Returns the output path"""
-    from datetime import datetime, timezone
-    episode.ingested_at = datetime.now(tz=datetime.UTC).isoformat()
+    from datetime import UTC, datetime
+    episode.ingested_at = datetime.now(tz=UTC).isoformat()
     out_path = output_dir / f"{episode.id}.json"
     with open(out_path, "w") as f:
         json.dump(episode.to_json(), f, indent=2, ensure_ascii=False)

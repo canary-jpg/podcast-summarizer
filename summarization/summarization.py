@@ -32,7 +32,7 @@ import logging
 import os
 import time
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -383,7 +383,7 @@ def summarize_episode(
         total_output_tokens=total_output,
         total_latency_ms=total_latency,
         num_chunks=len(chunks),
-        summarized_at=datetime.now(tz=datetime.UTC).isoformat(),
+        summarized_at=datetime.now(tz=UTC).isoformat(),
     )
 
     tracker.log_summary(summary)
