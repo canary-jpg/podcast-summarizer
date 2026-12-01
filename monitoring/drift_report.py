@@ -225,7 +225,7 @@ def generate_report(
     recent_days: int,
     tolerance: float,
 ) -> DriftReport:
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=datetime.utc)
     recent_start = now - timedelta(days=recent_days)
     baseline_start = now - timedelta(days=baseline_days + recent_days)
     baseline_end = recent_start 
