@@ -35,7 +35,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 load_dotenv()
 
-#add project root to path so we can import sibling packages
+# add project root to path so we can import sibling packages
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from api.middleware import LoggingMiddleware, RateLimitMiddleware
@@ -53,7 +53,7 @@ from api.schemas import (
 )
 from summarization.summarization import DEFAULT_MODELS
 
-#--Logging-----------------------------------------------------------
+# --Logging-----------------------------------------------------------
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -62,7 +62,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("api")
 
-#--Paths--------------------------------------------------------------
+# --Paths--------------------------------------------------------------
 
 OUTPUTS_DIR = Path("data/outputs")
 PROCESSED_DIR = Path("data/processed")
@@ -74,7 +74,8 @@ EVAL_DIR.mkdir(parents=True, exist_ok=True)
 
 APP_VERSION = "0.1.0"
 
-#--Lifespan (startup/shutdown)----------------------------------------
+# --Lifespan (startup/shutdown)----------------------------------------
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -84,17 +85,17 @@ async def lifespan(app: FastAPI):
     """
     logger.info("Starting podacast summarizer API v%s", APP_VERSION)
 
-    #lazy-import pipeline modules so the app starts even if optional
-    #deps (whisper, bert_score) aren't installed yet
-    app.state.ready = True 
+    # lazy-import pipeline modules so the app starts even if optional
+    # deps (whisper, bert_score) aren't installed yet
+    app.state.ready = True
     logger.info("API ready")
 
-    yield 
+    yield
 
     logger.info("Shutting down")
 
 
-#--App----------------------------------------------------------------
+# --App----------------------------------------------------------------
 
 app = FastAPI(
     title="Podcast Summarizer API",
@@ -106,7 +107,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-#middleware-order matter: outer middleware runs first on request, last on response
+# middleware-order matter: outer middleware runs first on request, last on response
 app.add_middleware(LoggingMiddleware)
 app.add_middleware(
     RateLimitMiddleware,
@@ -120,11 +121,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-#--Helper: load pipeline modules lazily------------------------------------------------
+# --Helper: load pipeline modules lazily------------------------------------------------
+
 
 def get_summarizer_client(provider: str, model: str | None):
-    """Import and instantiate the correct LLM client """
+    """Import and instantiate the correct LLM client"""
     from summarization.summarization import DEFAULT_MODELS, build_client
+
     resolved_model = model or DEFAULT_MODELS.get(provider, DEFAULT_MODELS["anthropic"])
     return build_client(provider, resolved_model)
 
@@ -150,7 +153,7 @@ def run_full_pipeline(req: SummarizedRequest) -> list[dict]:
         summarize_episode,
     )
 
-    #Ingestion
+    # Ingestion
     if req.rss_url:
         episodes = fetch_rss_episodes(str(req.rss_url), max_results=req.max_episodes)
     else:
@@ -158,16 +161,18 @@ def run_full_pipeline(req: SummarizedRequest) -> list[dict]:
         if req.query:
             raw = client.search_episodes(req.query, max_results=req.max_episodes)
         else:
-            raw = client.get_podcast_episodes(req.podcast_id or "", max_results=req.max_episodes)
+            raw = client.get_podcast_episodes(
+                req.podcast_id or "", max_results=req.max_episodes
+            )
         episodes = [client.parse_episode(r) for r in raw]
-    
-    transcriber = None 
+
+    transcriber = None
     if not req.skip_transcribe:
         transcriber = Transcriber(model_size=req.whisper_model.value)
 
     saved_paths = ingest_pipeline(episodes, transcriber, skip_existing=True)
 
-    #Preprocessing
+    # Preprocessing
     preprocessed_paths = []
     for path in saved_paths:
         out = preprocess_file(
@@ -180,10 +185,10 @@ def run_full_pipeline(req: SummarizedRequest) -> list[dict]:
         if out:
             preprocessed_paths.append(out)
 
-    #Summarization
+    # Summarization
     llm_client = get_summarizer_client(req.provider.value, req.model)
     prompts, prompt_version = load_prompt(req.prompt_version)
-    tracker = Tracker(enabled=False) #no W&B tracking via API by default
+    tracker = Tracker(enabled=False)  # no W&B tracking via API by default
 
     summaries = []
     for path in preprocessed_paths:
@@ -199,19 +204,21 @@ def run_full_pipeline(req: SummarizedRequest) -> list[dict]:
             provider=req.provider.value,
         )
 
-        #persist to disk
+        # persist to disk
         out_path = OUTPUTS_DIR / f"{summary.episode_id}_summary.json"
         with open(out_path, "w") as f:
             json.dump(summary.to_json(), f, indent=2, ensure_ascii=False)
 
         summaries.append(summary.to_json())
 
-    return summaries 
+    return summaries
+
 
 def _log_to_db(summary_paths: list[Path]):
-    """Background task: log completed summaries to the monitoring DB """
+    """Background task: log completed summaries to the monitoring DB"""
     try:
         from monitoring.log_io import get_connection, log_summary
+
         conn = get_connection()
         for path in summary_paths:
             with open(path) as f:
@@ -222,11 +229,12 @@ def _log_to_db(summary_paths: list[Path]):
         logger.warning("Background DB logging failed: %s", e)
 
 
-#--Routes---------------------------------------------------------------------
+# --Routes---------------------------------------------------------------------
+
 
 @app.get("/health", response_model=HealthResponse, tags=["System"])
 def health():
-    """Liveness check, returns 200 when the API is ready to serve """
+    """Liveness check, returns 200 when the API is ready to serve"""
     provider = "anthropic"
     return HealthResponse(
         status="ok",
@@ -234,6 +242,7 @@ def health():
         model=DEFAULT_MODELS[provider],
         provider=provider,
     )
+
 
 @app.post("/summarize", response_model=SummarizeResponse, tags=["Summarization"])
 def summarize(req: SummarizedRequest, background_tasks: BackgroundTasks):
@@ -244,49 +253,51 @@ def summarize(req: SummarizedRequest, background_tasks: BackgroundTasks):
     Set `skip_transcribe=true` to use episode descriptions instead of audio
     (much faster, no Whisper dependency, but lower quality)
     """
-    #validate that exactly one source is provided
+    # validate that exactly one source is provided
     sources = [req.query, req.podcast_id, req.rss_url]
     if sum(s is not None for s in sources) != 1:
         raise HTTPException(
             status_code=422,
             detail="Provider exactly one of: query, podcast_id, rss_url",
         )
-    
+
     if not os.getenv("LISTEN_NOTES_API_KEY") and not req.rss_url:
         raise HTTPException(
             status_code=500,
             detail="LISTEN_NOTES_API_KEY not configured on server",
         )
-    
+
     try:
         raw_summaries = run_full_pipeline(req)
     except Exception as e:
         logger.exception("Pipeline failed")
         raise HTTPException(status_code=500, detail=str(e))
 
-    #convert to response schema
+    # convert to response schema
     out_summaries = []
     saved_paths = []
     for s in raw_summaries:
-        out_summaries.append(EpisodeSummaryOut(
-            episode_id=s["episode_id"],
-            title=s["title"],
-            podcast_name=s["podcast_name"],
-            pub_date=s["pub_date"],
-            final_summary=s["final_summary"],
-            chunk_summaries=[ChunkSummaryOut(**c) for c in s["chunk_summaries"]],
-            model=s["model"],
-            provider=s["provider"],
-            prompt_version=s["prompt_version"],
-            total_input_tokens=s["total_input_tokens"],
-            total_output_tokens=s["total_output_tokens"],
-            total_latency_ms=s["total_latency_ms"],
-            num_chunks=s["num_chunks"],
-            summarized_at=s["summarized_at"],
-        ))
+        out_summaries.append(
+            EpisodeSummaryOut(
+                episode_id=s["episode_id"],
+                title=s["title"],
+                podcast_name=s["podcast_name"],
+                pub_date=s["pub_date"],
+                final_summary=s["final_summary"],
+                chunk_summaries=[ChunkSummaryOut(**c) for c in s["chunk_summaries"]],
+                model=s["model"],
+                provider=s["provider"],
+                prompt_version=s["prompt_version"],
+                total_input_tokens=s["total_input_tokens"],
+                total_output_tokens=s["total_output_tokens"],
+                total_latency_ms=s["total_latency_ms"],
+                num_chunks=s["num_chunks"],
+                summarized_at=s["summarized_at"],
+            )
+        )
         saved_paths.append(OUTPUTS_DIR / f"{s['episode_id']}_summary.json")
 
-    #log to monitorning DB in the background, don't block the response
+    # log to monitorning DB in the background, don't block the response
     background_tasks.add_task(_log_to_db, saved_paths)
 
     return SummarizeResponse(
@@ -298,7 +309,7 @@ def summarize(req: SummarizedRequest, background_tasks: BackgroundTasks):
 
 
 @app.post("/eval", response_model=EvalOut, tags=["Evaluation"])
-def evaluate(req:EvalRequest):
+def evaluate(req: EvalRequest):
     """
     Score an existing summary. Looks up the summary by episode_id from disk,
     then runs ROUGE (if reference provided), BERTScore, and LLM-as-judge
@@ -307,7 +318,7 @@ def evaluate(req:EvalRequest):
     if not summary_path.exists():
         raise HTTPException(
             status_code=404,
-            detail=f"No summary found for episode_id '{req.episode_id}'. Run /summarize first"
+            detail=f"No summary found for episode_id '{req.episode_id}'. Run /summarize first",
         )
 
     with open(summary_path) as f:
@@ -315,6 +326,7 @@ def evaluate(req:EvalRequest):
 
     try:
         from evaluation.run_eval import evaluate_summary, load_threshold
+
         thresholds = load_threshold()
         result = evaluate_summary(
             summary=summary,
@@ -326,13 +338,13 @@ def evaluate(req:EvalRequest):
         logger.exception("Eval failed for %s", req.episode_id)
         raise HTTPException(status_code=500, detail=str(e))
 
-    #persist eval result
+    # persist eval result
     eval_path = EVAL_DIR / f"{req.episode_id}_eval.json"
     with open(eval_path, "w") as f:
         json.dump(result.to_dict(), f, indent=2, ensure_ascii=False)
 
-    #build response
-    rouge_out = None 
+    # build response
+    rouge_out = None
     if result.rouge:
         rouge_out = RougeOut(
             rouge1_f=result.rouge.rouge1_f,
@@ -340,7 +352,7 @@ def evaluate(req:EvalRequest):
             rougeL_f=result.rouge.rougeL_f,
         )
 
-    bert_out = None 
+    bert_out = None
     if result.bertscore:
         bert_out = BertScoreOut(
             f1=result.bertscore.f1,
@@ -349,7 +361,7 @@ def evaluate(req:EvalRequest):
             model_used=result.bertscore.model_used,
         )
 
-    judge_out = None 
+    judge_out = None
     if result.llm_judge and not result.llm_judge.error:
         judge_out = LLMJudgeOut(
             faithfulness=result.llm_judge.faithfulness,
@@ -377,38 +389,45 @@ def list_summaries(
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
 ):
-    """List stored summaries, newest first. Supports pagination via limit/offset """
+    """List stored summaries, newest first. Supports pagination via limit/offset"""
     paths = sorted(OUTPUTS_DIR.glob("*_summary.json"), reverse=True)
-    page = paths[offset: offset + limit]
+    page = paths[offset : offset + limit]
 
     results = []
     for path in page:
         with open(path) as f:
             s = json.load(f)
-        results.append(EpisodeSummaryOut(
-            episode_id=s["episode_id"],
-            title=s["title"],
-            podcast_name=s["podcast_name"],
-            pub_date=s["pub_date"],
-            final_summary=s["final_summary"],
-            chunk_summaries=[ChunkSummaryOut(**c) for c in s["chunk_summaries"]],
-            model=s["model"],
-            provider=s["provider"],
-            prompt_version=s["prompt_version"],
-            total_input_tokens=s["total_input_tokens"],
-            total_output_tokens=s["total_output_tokens"],
-            total_latency_ms=s["total_latency_ms"],
-            num_chunks=s["num_chunks"],
-            summarized_at=s["summarized_at"],
-        ))
-    return results 
+        results.append(
+            EpisodeSummaryOut(
+                episode_id=s["episode_id"],
+                title=s["title"],
+                podcast_name=s["podcast_name"],
+                pub_date=s["pub_date"],
+                final_summary=s["final_summary"],
+                chunk_summaries=[ChunkSummaryOut(**c) for c in s["chunk_summaries"]],
+                model=s["model"],
+                provider=s["provider"],
+                prompt_version=s["prompt_version"],
+                total_input_tokens=s["total_input_tokens"],
+                total_output_tokens=s["total_output_tokens"],
+                total_latency_ms=s["total_latency_ms"],
+                num_chunks=s["num_chunks"],
+                summarized_at=s["summarized_at"],
+            )
+        )
+    return results
 
-@app.get("/summaries/{episode_id}", response_model=EpisodeSummaryOut, tags=["Summaries"])
+
+@app.get(
+    "/summaries/{episode_id}", response_model=EpisodeSummaryOut, tags=["Summaries"]
+)
 def get_summary(episode_id: str):
-    """Retrieve a single summary by episode ID """
+    """Retrieve a single summary by episode ID"""
     path = OUTPUTS_DIR / f"{episode_id}_summary.json"
     if not path.exists():
-        raise HTTPException(status_code=404, detail=f"Summary not found for episode_id: {episode_id}")
+        raise HTTPException(
+            status_code=404, detail=f"Summary not found for episode_id: {episode_id}"
+        )
     with open(path) as f:
         s = json.load(f)
     return EpisodeSummaryOut(
@@ -428,16 +447,23 @@ def get_summary(episode_id: str):
         summarized_at=s["summarized_at"],
     )
 
+
 @app.get("/drift", tags=["Monitoring"])
 def drift_report():
     """Run and return the latest drift report comparing baseline vs. recent summaries"""
     from monitoring.drift_report import generate_report
+
     db_path = Path(os.getenv("MONITORING_DB", "data/monitoring.db"))
     if not db_path.exists():
-        raise HTTPException(status_code=503, detail="Monitoring BD not found - run the pipeline first")
-    report =  generate_report(str(db_path))
+        raise HTTPException(
+            status_code=503, detail="Monitoring BD not found - run the pipeline first"
+        )
+    report = generate_report(str(db_path))
     if report is None:
-        return {"status": "insufficient_data", "message": "Not enough runs to compute drift yet."}
+        return {
+            "status": "insufficient_data",
+            "message": "Not enough runs to compute drift yet.",
+        }
     return {
         "status": "ok",
         "generated_at": report.generated_at.isoformat(),
@@ -462,5 +488,5 @@ def drift_report():
                 "n": v.n,
             }
             for k, v in report.metrics.items()
-        }
+        },
     }

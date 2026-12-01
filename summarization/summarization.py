@@ -43,7 +43,7 @@ from tqdm import tqdm
 
 load_dotenv()
 
-#--Logging---------------------------------------------------------
+# --Logging---------------------------------------------------------
 
 logging.basicConfig(
     level=logging.INFO,
@@ -53,7 +53,7 @@ logging.basicConfig(
 
 logger = logging.getLogger("summarizer")
 
-#--Config------------------------------------------------------------
+# --Config------------------------------------------------------------
 
 PROCESSED_DIR = Path("data/processed")
 OUTPUTS_DIR = Path("data/outputs")
@@ -93,38 +93,42 @@ DEFAULT_PROMPTS = {
 }
 
 
-#--Data models-------------------------------------------------------------------------
+# --Data models-------------------------------------------------------------------------
 
-@dataclass 
+
+@dataclass
 class ChunkSummary:
-    chunk_index: int 
+    chunk_index: int
     summary: str
-    input_tokens: int 
-    output_tokens: int 
-    latency_ms: float 
-    model: str 
+    input_tokens: int
+    output_tokens: int
+    latency_ms: float
+    model: str
 
-@dataclass 
+
+@dataclass
 class EpisodeSummary:
-    episode_id: str 
-    title: str 
+    episode_id: str
+    title: str
     podcast_name: str
-    pub_date: str 
-    final_summary: str 
+    pub_date: str
+    final_summary: str
     chunk_summaries: list[dict]
-    model: str 
-    provider: str 
-    prompt_version: str 
-    total_input_tokens: int = 0 
+    model: str
+    provider: str
+    prompt_version: str
+    total_input_tokens: int = 0
     total_output_tokens: int = 0
-    total_latency_ms: float = 0.0 
+    total_latency_ms: float = 0.0
     num_chunks: int = 0
     summarized_at: str = ""
 
     def to_json(self) -> dict:
         return asdict(self)
 
-#--Prompt management---------------------------------------------------------------
+
+# --Prompt management---------------------------------------------------------------
+
 
 def load_prompt(version: str = "v1") -> tuple[dict, str]:
     """
@@ -137,19 +141,23 @@ def load_prompt(version: str = "v1") -> tuple[dict, str]:
             all_prompts = yaml.safe_load(f)
         prompts = all_prompts.get(version, all_prompts.get("v1", DEFAULT_PROMPTS))
         logger.info("Loaded prompts from %s (version: %s)", PROMPTS_CONFIG, version)
-        return prompts, version 
-    
-    logger.info("No prompts.yaml found - using built-in defaults (version: %s)", version)
-    return DEFAULT_PROMPTS, version 
+        return prompts, version
+
+    logger.info(
+        "No prompts.yaml found - using built-in defaults (version: %s)", version
+    )
+    return DEFAULT_PROMPTS, version
 
 
-#--LLM clients------------------------------------------------------------------------
+# --LLM clients------------------------------------------------------------------------
+
 
 class AnthropicClient:
     def __init__(self, model: str = "claude-sonnet-4-6"):
         import anthropic
+
         self.client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
-        self.model = model 
+        self.model = model
 
     def complete(self, system: str, user: str, max_tokens: int = 1024) -> dict:
         t0 = time.monotonic()
@@ -167,14 +175,16 @@ class AnthropicClient:
             "latency_ms": latency_ms,
         }
 
+
 class OpenAIClient:
     def __init__(self, model: str = "gpt-4o", base_url: str | None = None):
         from openai import OpenAI
+
         self.client = OpenAI(
-            api_key=os.getenv("OPEN_API_KEY", "ollama"), #ollama for local
+            api_key=os.getenv("OPEN_API_KEY", "ollama"),  # ollama for local
             base_url=base_url,
         )
-        self.model = model 
+        self.model = model
 
     def complete(self, system: str, user: str, max_tokens: int = 1024) -> dict:
         t0 = time.monotonic()
@@ -187,7 +197,7 @@ class OpenAIClient:
             ],
         )
         latency_ms = (time.monotonic() - t0) * 1000
-        usage = response.usage 
+        usage = response.usage
         return {
             "text": response.choices[0].message.content,
             "input_tokens": usage.prompt_tokens if usage else 0,
@@ -195,16 +205,21 @@ class OpenAIClient:
             "latency_ms": latency_ms,
         }
 
+
 def build_client(provider: str, model: str, base_url: str | None = None):
-    """Factory - returns a client with a unified .complete() interface. """
+    """Factory - returns a client with a unified .complete() interface."""
     if provider == "anthropic":
         return AnthropicClient(model=model)
     elif provider in ("openai", "local"):
         return OpenAIClient(model=model, base_url=base_url)
     else:
-        raise ValueError(f"Unknown provider: {provider!r}. Choose anthropic, openai, or local.")
+        raise ValueError(
+            f"Unknown provider: {provider!r}. Choose anthropic, openai, or local."
+        )
 
-#--Experiement tracking-------------------------------------------------------------------------------
+
+# --Experiement tracking-------------------------------------------------------------------------------
+
 
 class Tracker:
     """
@@ -218,14 +233,17 @@ class Tracker:
         if enabled:
             try:
                 import wandb
+
                 self.wandb = wandb
             except ImportError:
-                logger.warning("wandb not installed - tracking disabled. pip install wandb")
-                self.enabled = False 
+                logger.warning(
+                    "wandb not installed - tracking disabled. pip install wandb"
+                )
+                self.enabled = False
 
     def start_run(self, episode_id: str, config: dict):
         if not self.enabled:
-            return 
+            return
         self.run = self.wandb.init(
             project="podcast-summarizer",
             name=episode_id,
@@ -239,15 +257,17 @@ class Tracker:
 
     def log_summary(self, summary: EpisodeSummary):
         if not self.enabled or not self.run:
-            return 
-        self.run.log({
-            "total_input_tokens": summary.total_input_tokens,
-            "total_output_tokens": summary.total_output_tokens,
-            "total_latency_ms": summary.total_latency_ms,
-            "num_chunks": summary.num_chunks,
-            "final_summary_len": len(summary.final_summary),
-        })
-        #log the final summary as a W&B artifact for easy review
+            return
+        self.run.log(
+            {
+                "total_input_tokens": summary.total_input_tokens,
+                "total_output_tokens": summary.total_output_tokens,
+                "total_latency_ms": summary.total_latency_ms,
+                "num_chunks": summary.num_chunks,
+                "final_summary_len": len(summary.final_summary),
+            }
+        )
+        # log the final summary as a W&B artifact for easy review
         artifact = self.wandb.Artifact(
             name=f"summary-{summary.episode_id}",
             type="summary",
@@ -263,23 +283,26 @@ class Tracker:
 
 ##--Core summarization logic------------------------------------------------------
 
+
 def summarize_chunk(
     chunk: dict,
     client,
     prompts: dict,
     tracker: Tracker,
 ) -> ChunkSummary:
-    """Summarize a single preprocessed chunk """
+    """Summarize a single preprocessed chunk"""
     system = prompts["chunk_system"]
     user = prompts["chunk_user"].format(chunk_text=chunk["text"])
 
     result = client.complete(system=system, user=user, max_tokens=512)
 
-    tracker.log({
-        f"chunk_{chunk['chunk_index']}_input_tokens": result["input_tokens"],
-        f"chunk_{chunk['chunk_index']}_output_tokens": result["output_tokens"],
-        f"chunk_{chunk['chunk_index']}_latency_ms": result["latency_ms"],
-    })
+    tracker.log(
+        {
+            f"chunk_{chunk['chunk_index']}_input_tokens": result["input_tokens"],
+            f"chunk_{chunk['chunk_index']}_output_tokens": result["output_tokens"],
+            f"chunk_{chunk['chunk_index']}_latency_ms": result["latency_ms"],
+        }
+    )
 
     return ChunkSummary(
         chunk_index=chunk["chunk_index"],
@@ -289,6 +312,7 @@ def summarize_chunk(
         latency_ms=result["latency_ms"],
         model=client.model,
     )
+
 
 def combine_summaries(
     chunk_summaries: list[ChunkSummary],
@@ -300,19 +324,18 @@ def combine_summaries(
     Map-reduce comine step: merge all chunk summaries into one
     coherent episode-level summary.
     """
-    #if there's only one chunk, skip the combine call: the chunk summary IS the final summary
+    # if there's only one chunk, skip the combine call: the chunk summary IS the final summary
     if len(chunk_summaries) == 1:
         logger.info("Single-chunk episide: skipping combine step")
         return {
             "text": chunk_summaries[0].summary,
             "input_tokens": 0,
             "output_tokens": 0,
-            "latency_ms": 0.0
+            "latency_ms": 0.0,
         }
-    
+
     segment_summaries = "\n\n---\n\n".join(
-        f"[Segment {cs.chunk_index + 1}]\n{cs.summary}"
-        for cs in chunk_summaries
+        f"[Segment {cs.chunk_index + 1}]\n{cs.summary}" for cs in chunk_summaries
     )
 
     system = prompts["combine_system"]
@@ -340,34 +363,46 @@ def summarize_episode(
     """
     chunks = episode.get("chunks", [])
     if not chunks:
-        raise ValueError(f"Episode: '{episode.get('title')}' has no chunks to summarize")
-    
+        raise ValueError(
+            f"Episode: '{episode.get('title')}' has no chunks to summarize"
+        )
+
     logger.info(
         "Summarizing '%s' (%d chunks)",
         episode.get("title", ""),
         len(chunks),
     )
 
-    #--Map phase------------------------------------------------------------------------------------
+    # --Map phase------------------------------------------------------------------------------------
     chunk_summaries: list[ChunkSummary] = []
     for chunk in tqdm(chunks, desc=" Chunks", leave=False):
         cs = summarize_chunk(chunk, client, prompts, tracker)
         chunk_summaries.append(cs)
         logger.debug(
             " Chunk %d: %d->%d tokens, %.0fms",
-            cs.chunk_index, cs.input_tokens, cs.output_tokens, cs.latency_ms,
+            cs.chunk_index,
+            cs.input_tokens,
+            cs.output_tokens,
+            cs.latency_ms,
         )
-        #rate limiting buffer between chunk calls
+        # rate limiting buffer between chunk calls
         time.sleep(0.3)
 
-    #--Reduce phase----------------------------------------------------------------------------------
+    # --Reduce phase----------------------------------------------------------------------------------
     logger.info(" Combining %d chunk summaries...", len(chunk_summaries))
     combine_result = combine_summaries(chunk_summaries, episode, client, prompts)
 
-    #--Aggregate stats-------------------------------------------------------------------------------
-    total_input = sum(cs.input_tokens for cs in chunk_summaries) + combine_result["input_tokens"]
-    total_output = sum(cs.output_tokens for cs in chunk_summaries) + combine_result["output_tokens"]
-    total_latency = sum(cs.latency_ms for cs in chunk_summaries) + combine_result["latency_ms"]
+    # --Aggregate stats-------------------------------------------------------------------------------
+    total_input = (
+        sum(cs.input_tokens for cs in chunk_summaries) + combine_result["input_tokens"]
+    )
+    total_output = (
+        sum(cs.output_tokens for cs in chunk_summaries)
+        + combine_result["output_tokens"]
+    )
+    total_latency = (
+        sum(cs.latency_ms for cs in chunk_summaries) + combine_result["latency_ms"]
+    )
 
     summary = EpisodeSummary(
         episode_id=episode.get("id", ""),
@@ -389,7 +424,9 @@ def summarize_episode(
     tracker.log_summary(summary)
     return summary
 
-#--File I/O----------------------------------------------------------------------------------------
+
+# --File I/O----------------------------------------------------------------------------------------
+
 
 def process_file(
     input_path: Path,
@@ -399,9 +436,11 @@ def process_file(
     prompt_version: str,
     tracker: Tracker,
     provider: str,
-    skip_existing: bool
+    skip_existing: bool,
 ) -> Path | None:
-    out_path = output_dir / input_path.name.replace("_preprocessed.json", "_summary.json")
+    out_path = output_dir / input_path.name.replace(
+        "_preprocessed.json", "_summary.json"
+    )
 
     if skip_existing and out_path.exists():
         logger.info("Skipping already summarized: %s", input_path.name)
@@ -431,7 +470,7 @@ def process_file(
     except Exception as e:
         logger.error("Failed to summarize %s: %s", input_path.name, e)
         tracker.finish()
-        return None 
+        return None
 
     output_dir.mkdir(parents=True, exist_ok=True)
     with open(out_path, "w") as f:
@@ -446,62 +485,77 @@ def process_file(
     )
 
     tracker.finish()
-    return out_path 
+    return out_path
 
 
-#--CLI--------------------------------------------------------------------
+# --CLI--------------------------------------------------------------------
+
 
 def parse_args():
     parser = argparse.ArgumentParser(
         description="Summarize preprocessed podcast episode using an LLM"
     )
     parser.add_argument(
-        "--file", type=Path, default=None,
-        help="Summarize a single preprocessed episode JSON"
+        "--file",
+        type=Path,
+        default=None,
+        help="Summarize a single preprocessed episode JSON",
     )
     parser.add_argument(
-        "--input_dir", type=Path, default=PROCESSED_DIR,
-        help="Output directory for summaries (default: data/outputs/)"
+        "--input_dir",
+        type=Path,
+        default=PROCESSED_DIR,
+        help="Output directory for summaries (default: data/outputs/)",
     )
     parser.add_argument(
-        "--output_dir", type=Path, default=OUTPUTS_DIR,
-        help="Output directory for summaries (default: data/outputs/)"
+        "--output_dir",
+        type=Path,
+        default=OUTPUTS_DIR,
+        help="Output directory for summaries (default: data/outputs/)",
     )
     parser.add_argument(
-        "--provider", default="anthropic",
+        "--provider",
+        default="anthropic",
         choices=["anthropic", "openai", "local"],
-        help="LLM provider (default: anthropic)"
+        help="LLM provider (default: anthropic)",
     )
     parser.add_argument(
-        "--model", default=None,
+        "--model",
+        default=None,
         help=(
             "Model name. Defaults: anthropic=claude-sonnet-4-6, "
             "openai=gpt-4o, local=llama3"
         ),
     )
     parser.add_argument(
-        "--base_url", default=None,
-        help="Base URL for local/OpenAI-compatibl endpoint (e.g. https://localhost:11434/v1)"
+        "--base_url",
+        default=None,
+        help="Base URL for local/OpenAI-compatibl endpoint (e.g. https://localhost:11434/v1)",
     )
     parser.add_argument(
-        "--prompt_version", default="v1",
-        help="Prompt version to load from configs/prompts.yaml (default: v1)"
+        "--prompt_version",
+        default="v1",
+        help="Prompt version to load from configs/prompts.yaml (default: v1)",
     )
     parser.add_argument(
-        "--track", action="store_true",
-        help="Enable Weights & Biases experiment tracking"
+        "--track",
+        action="store_true",
+        help="Enable Weights & Biases experiment tracking",
     )
     parser.add_argument(
-        "--no-skip", action="store_true",
-        help="Re-summarize even if output already exists"
+        "--no-skip",
+        action="store_true",
+        help="Re-summarize even if output already exists",
     )
     return parser.parse_args()
+
 
 DEFAULT_MODELS = {
     "anthropic": "claude-sonnet-4-6",
     "openai": "gpt-4o",
-    "local": "llama3"
+    "local": "llama3",
 }
+
 
 def main():
     args = parse_args()
@@ -511,7 +565,9 @@ def main():
     prompts, prompt_version = load_prompt(args.prompt_version)
     tracker = Tracker(enabled=args.track)
 
-    logger.info("Provider: %s | Model: %s | Prompts: %s", args.provider, model, prompt_version)
+    logger.info(
+        "Provider: %s | Model: %s | Prompts: %s", args.provider, model, prompt_version
+    )
 
     if args.file:
         files = [args.file]
@@ -520,8 +576,8 @@ def main():
 
     if not files:
         logger.warning("No preprocessed episodes files found in %s", args.input_dir)
-        return 
-    
+        return
+
     logger.info("Episode to summarize: %d", len(files))
 
     saved = []

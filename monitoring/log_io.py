@@ -34,7 +34,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-#--Logging---------------------------------------------------------
+# --Logging---------------------------------------------------------
 
 logging.basicConfig(
     level=logging.INFO,
@@ -43,14 +43,14 @@ logging.basicConfig(
 )
 logger = logging.getLogger("log_io")
 
-#--Config----------------------------------------------------------
+# --Config----------------------------------------------------------
 
 OUTPUT_DIR = Path("data/outputs")
 EVAL_DIR = Path("data/eval_results")
 DB_PATH = Path("data/monitoring.db")
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
-#--Schema----------------------------------------------------------
+# --Schema----------------------------------------------------------
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS summaries (
@@ -101,16 +101,19 @@ CREATE INDEX IF NOT EXISTS idx_eval_prompt          ON eval_scores(prompt_versio
 CREATE INDEX IF NOT EXISTS idx_eval_at              ON eval_scores(evaluated_at);
 """
 
-#--DB connection--------------------------------------------------------------------------
+# --DB connection--------------------------------------------------------------------------
+
 
 def get_connection(db_path: Path = DB_PATH) -> sqlite3.Connection:
     conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row  #dict-style access
+    conn.row_factory = sqlite3.Row  # dict-style access
     conn.executescript(SCHEMA)
     conn.commit()
-    return conn 
+    return conn
 
-#--Logging functions----------------------------------------------------------------------
+
+# --Logging functions----------------------------------------------------------------------
+
 
 def log_summary(summary: dict, conn: sqlite3.Connection) -> bool:
     """
@@ -152,18 +155,17 @@ def log_summary(summary: dict, conn: sqlite3.Connection) -> bool:
         )
         conn.commit()
         logger.info("Logged summary: %s", summary.get("episode_id"))
-        return True 
+        return True
     except Exception as e:
         logger.error("Failed to log summary: %s", e)
         return False
 
 
 def log_eval(eval_result: dict, conn: sqlite3.Connection) -> bool:
-    """Insert or replace an eval score record """
+    """Insert or replace an eval score record"""
     now = datetime.now(tz=UTC).isoformat()
     rouge = eval_result.get("rouge") or {}
     bertscore = eval_result.get("bertscore") or {}
-    
 
     try:
         conn.execute(
@@ -204,10 +206,11 @@ def log_eval(eval_result: dict, conn: sqlite3.Connection) -> bool:
         return False
 
 
-#--Query helpers----------------------------------------------------------------
+# --Query helpers----------------------------------------------------------------
+
 
 def show_recent(conn: sqlite3.Connection, limit: int = 20):
-    """Print recent summary & eval records as a readable table """
+    """Print recent summary & eval records as a readable table"""
     rows = conn.execute(
         """
         SELECT
@@ -235,8 +238,8 @@ def show_recent(conn: sqlite3.Connection, limit: int = 20):
 
     if not rows:
         print("No records found")
-        return 
-    
+        return
+
     header = (
         f"{'Episode ID:<20'} {'Model:<30'} {'Prompt':<6} "
         f"{'Chunks':>6} {'In tok':>7} {'Out tok':>7}"
@@ -248,7 +251,7 @@ def show_recent(conn: sqlite3.Connection, limit: int = 20):
         judge = f"{r['judge_overall']:.1f}" if r["judge_overall"] else "   -  "
         passed = "✓" if r["passed_thresholds"] else "✗"
         print(
-            f"{(r['episode_id']):<20} {(r['model'] or ''):<30} {(r['prompt_version'] or ''):<6} " 
+            f"{(r['episode_id']):<20} {(r['model'] or ''):<30} {(r['prompt_version'] or ''):<6} "
             f"{(r['num_chunks'] or 0):>6} {(r['total_input_tokens'] or 0):>7} "
             f"{(r['total_output_tokens'] or 0):>7} "
             f"{(r['latency_s'] or 0):>6} {judge:>5} {passed:>4}"
@@ -257,10 +260,10 @@ def show_recent(conn: sqlite3.Connection, limit: int = 20):
 
 
 def get_stats(conn: sqlite3.Connection) -> dict[str, Any]:
-    """Return aggregate statistics useful for the drift report """
+    """Return aggregate statistics useful for the drift report"""
     stats = {}
 
-    #summary stats
+    # summary stats
     row = conn.execute(
         """
         SELECT
@@ -274,7 +277,7 @@ def get_stats(conn: sqlite3.Connection) -> dict[str, Any]:
     ).fetchone()
     stats["summaries"] = dict(row)
 
-    #eval stats
+    # eval stats
     row = conn.execute(
         """
         SELECT
@@ -290,7 +293,7 @@ def get_stats(conn: sqlite3.Connection) -> dict[str, Any]:
     ).fetchone()
     stats["evals"] = dict(row)
 
-    #per prompt version breakdown
+    # per prompt version breakdown
     rows = conn.execute(
         """
         SELECT
@@ -305,12 +308,13 @@ def get_stats(conn: sqlite3.Connection) -> dict[str, Any]:
         ORDER BY prompt_version, model
         """
     ).fetchall()
-    stats["by_prompt_version"] = [dict(r) for r in rows] # type: ignore[assignment]
+    stats["by_prompt_version"] = [dict(r) for r in rows]  # type: ignore[assignment]
 
-    return stats 
+    return stats
 
 
-#--CLI------------------------------------------------------------------
+# --CLI------------------------------------------------------------------
+
 
 def parse_args():
     parser = argparse.ArgumentParser(
@@ -319,20 +323,22 @@ def parse_args():
     parser.add_argument("--summary", type=Path, help="Path to a summary JSON file")
     parser.add_argument("--eval", type=Path, help="Path to a matching eval JSON file")
     parser.add_argument(
-        "--all", action="store_true",
-        help="Log all summaries and eval from their default directories"
+        "--all",
+        action="store_true",
+        help="Log all summaries and eval from their default directories",
+    )
+    parser.add_argument("--show", action="store_true", help="Print recent log entries")
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=20,
+        help="Number of rows to show with --show (default: 20)",
     )
     parser.add_argument(
-        "--show", action="store_true",
-        help="Print recent log entries"
-    )
-    parser.add_argument(
-        "--limit", type=int, default=20,
-        help="Number of rows to show with --show (default: 20)"
-    )
-    parser.add_argument(
-        "--db", type=Path, default=DB_PATH,
-        help=f"Path to SQLite DB (default: {DB_PATH})"
+        "--db",
+        type=Path,
+        default=DB_PATH,
+        help=f"Path to SQLite DB (default: {DB_PATH})",
     )
     return parser.parse_args()
 
@@ -347,15 +353,14 @@ def main():
     if args.all:
         summary_files = sorted(OUTPUT_DIR.glob("*_summary.json"))
         eval_files = {
-            f.name.replace("_eval.json", ""): f
-            for f in EVAL_DIR.glob("*_eval.json")
+            f.name.replace("_eval.json", ""): f for f in EVAL_DIR.glob("*_eval.json")
         }
         for sf in summary_files:
             with open(sf) as f:
                 summary = json.load(f)
             log_summary(summary, conn)
 
-            #match eval by stem
+            # match eval by stem
             stem = sf.name.replace("_summary.json", "")
             ef = eval_files.get(stem)
             if ef:
@@ -363,16 +368,15 @@ def main():
                     eval_result = json.load(f)
                 log_eval(eval_result, conn)
         logger.info(
-            "Logged %d summaries, %d evals",
-            len(summary_files), len(eval_files)
+            "Logged %d summaries, %d evals", len(summary_files), len(eval_files)
         )
         return
-    
+
     if args.summary:
         with open(args.summary) as f:
             summary = json.load(f)
         log_summary(summary, conn)
-    
+
     conn.close()
 
 
