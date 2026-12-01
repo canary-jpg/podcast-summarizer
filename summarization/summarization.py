@@ -34,8 +34,10 @@ import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
-import yaml
+import yaml  # type: ignore[import-untyped]
+from anthropic.types import TextBlock
 from dotenv import load_dotenv
 from tqdm import tqdm
 
@@ -159,7 +161,7 @@ class AnthropicClient:
         )
         latency_ms = (time.monotonic() - t0) * 1000
         return {
-            "text": response.content[0].text,
+            "text": next(b.text for b in response.content if isinstance(b, TextBlock)),
             "input_tokens": response.usage.input_tokens,
             "output_tokens": response.usage.output_tokens,
             "latency_ms": latency_ms,
@@ -212,7 +214,7 @@ class Tracker:
 
     def __init__(self, enabled: bool, project: str = "podcast-summarizer"):
         self.enabled = enabled
-        self.run = None
+        self.run: Any = None
         if enabled:
             try:
                 import wandb

@@ -32,6 +32,7 @@ import logging
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 #--Logging---------------------------------------------------------
 
@@ -255,7 +256,7 @@ def show_recent(conn: sqlite3.Connection, limit: int = 20):
     print()
 
 
-def get_stats(conn: sqlite3.Connection) -> dict:
+def get_stats(conn: sqlite3.Connection) -> dict[str, Any]:
     """Return aggregate statistics useful for the drift report """
     stats = {}
 
@@ -304,7 +305,7 @@ def get_stats(conn: sqlite3.Connection) -> dict:
         ORDER BY prompt_version, model
         """
     ).fetchall()
-    stats["by_prompt_version"] = [dict(r) for r in rows]
+    stats["by_prompt_version"] = [dict(r) for r in rows] # type: ignore[assignment]
 
     return stats 
 

@@ -154,11 +154,11 @@ def run_full_pipeline(req: SummarizedRequest) -> list[dict]:
     if req.rss_url:
         episodes = fetch_rss_episodes(str(req.rss_url), max_results=req.max_episodes)
     else:
-        client = ListenNotesClient(api_key=os.getenv("LISTEN_NOTES_API_KEY"))
+        client = ListenNotesClient(api_key=os.getenv("LISTEN_NOTES_API_KEY") or "")
         if req.query:
             raw = client.search_episodes(req.query, max_results=req.max_episodes)
         else:
-            raw = client.get_podcast_episodes(req.podcast_id, max_results=req.max_episodes)
+            raw = client.get_podcast_episodes(req.podcast_id or "", max_results=req.max_episodes)
         episodes = [client.parse_episode(r) for r in raw]
     
     transcriber = None 
@@ -171,7 +171,7 @@ def run_full_pipeline(req: SummarizedRequest) -> list[dict]:
     preprocessed_paths = []
     for path in saved_paths:
         out = preprocess_file(
-            input=path,
+            input_path=path,
             output_dir=PROCESSED_DIR,
             max_tokens=req.max_tokens_per_chunk,
             overlap_tokens=req.overlap_tokens,

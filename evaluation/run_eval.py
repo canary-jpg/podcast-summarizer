@@ -43,7 +43,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-import yaml
+import yaml  # type: ignore[import-untyped]
+from anthropic.types import TextBlock
 from dotenv import load_dotenv
 from tqdm import tqdm
 
@@ -283,7 +284,7 @@ def compute_llm_judge(
             system=JUDGE_SYSTEM_PROMPT,
             messages=[{"role": "user", "content": user_prompt}],
         )
-        raw = response.content[0].text.strip()
+        raw = next(b.text for b in response.content if isinstance(b, TextBlock))
 
         #strip markdown code fences if the model added them
         if raw.startswith("```"):

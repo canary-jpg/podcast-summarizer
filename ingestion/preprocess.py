@@ -203,7 +203,7 @@ def chunk_by_segments(
 
         #if adding this segment would exceed budget, flush first
         if current_tokens + seg_tokens > max_tokens and current_texts:
-            flush(end_time=seg_start)
+            flush(end_time=float(seg_start) if seg_start is not None else 0.0)
 
         current_texts.append(seg_text)
         current_tokens += seg_tokens 
@@ -211,7 +211,7 @@ def chunk_by_segments(
     #flush remaining
     if current_texts:
         last_end = segments[-1].get("end") if segments else None 
-        flush(end_time=last_end)
+        flush(end_time=float(last_end) if last_end is not None else 0.0)
     
     return chunks 
 

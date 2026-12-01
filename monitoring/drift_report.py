@@ -32,10 +32,9 @@ import logging
 import sqlite3
 import statistics
 import sys
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-
-from dataclass import asdict, dataclass, field
 
 ##--Logging----------------------------------------------------------------------
 
@@ -215,7 +214,8 @@ def detect_drift(
         is_degradation=is_degradation,
         p_value=round(p_value, 4) if p_value is not None else None,
         significant=significant,
-    )
+    ) 
+    return None
 
 #--Report generation-------------------------------------------------------
 
@@ -262,34 +262,34 @@ def generate_report(
 
             )
         
-        report.alert = [asdict for a in alerts]
-        degradations = [a for a in alerts if a.is_degradation]
-        report.drift_detected = len(degradations) > 0
+    report.alerts = [asdict(a) for a in alerts]
+    degradations = [a for a in alerts if a.is_degradation]
+    report.drift_detected = len(degradations) > 0
 
         #human-readable report
-        lines = [
-            f"Drift Report - {now.strftime('%Y-%m-%d %H:%M UTC')}",
-            f"Baseline: {baseline_days}d prior to recent window",
-            f"Recent: last {recent_days}d",
-            f"Tolerance: {tolerance*100:.0f}%",
-            ""
-        ]
+    lines = [
+        f"Drift Report - {now.strftime('%Y-%m-%d %H:%M UTC')}",
+        f"Baseline: {baseline_days}d prior to recent window",
+        f"Recent: last {recent_days}d",
+        f"Tolerance: {tolerance*100:.0f}%",
+        ""
+    ]
 
-        if not alerts:
-            lines.append("No significant drift detected across all monitored metrics.")
-        else:
-            lines.append(f"{'Metric':<30} {'Baseline':>10} {'Recent':>10}, {'Delta':<8} {'Status'}")
-            lines.append("-"*75)
-            for a in alerts:
-                arrow = "▼" if a.delta_pct < 0 else "▲"
-                status = "⚠ DEGRADED" if a.is_degradation else "ℹ CHANGED"
-                if a.significant:
-                    lines.append(
-                        f"{a.metric:<30} {a.baseline_mean:10.3f} {a.recent_mean:10.3f} "
-                        f"{arrow}{abs(a.delta_pct):6.1f}%   {status}"
-                    )
-            if any(a.significant for a in alerts):
-                lines.append("\n* statistically significant (p < 0.05)")
+    if not alerts:
+        lines.append("No significant drift detected across all monitored metrics.")
+    else:
+        lines.append(f"{'Metric':<30} {'Baseline':>10} {'Recent':>10}, {'Delta':<8} {'Status'}")
+        lines.append("-"*75)
+        for a in alerts:
+            arrow = "▼" if a.delta_pct < 0 else "▲"
+            status = "⚠ DEGRADED" if a.is_degradation else "ℹ CHANGED"
+            if a.significant:
+                lines.append(
+                    f"{a.metric:<30} {a.baseline_mean:10.3f} {a.recent_mean:10.3f} "
+                    f"{arrow}{abs(a.delta_pct):6.1f}%   {status}"
+                )
+        if any(a.significant for a in alerts):
+            lines.append("\n* statistically significant (p < 0.05)")
         
         report.summary = "\n".join(lines)
         return report 
