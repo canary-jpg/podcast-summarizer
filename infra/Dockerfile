@@ -41,7 +41,7 @@ WORKDIR /app
 
 # copy application code
 COPY ingestion/     ingestion/
-COPY summarizer/    summarizer/
+COPY summarization/    summarizer/
 COPY evaluation/    evaluation/
 COPY monitoring/    monitoring/
 COPY api/           api/ 
